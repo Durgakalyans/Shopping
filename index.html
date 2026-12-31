@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NovaCart | Java Shopping</title>
+  <style>
+    :root { --ink:#172033; --muted:#687386; --brand:#5b5bd6; --line:#e7eaf0; --bg:#f6f7fb; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Arial,Helvetica,sans-serif; color:var(--ink); background:var(--bg); }
+    header { background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; }
+    .bar { max-width:1120px; margin:auto; padding:17px 22px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    .brand { font-size:22px; font-weight:800; letter-spacing:-.7px; }
+    .brand span { color:var(--brand); }
+    .cart-pill { background:#f0f0ff; color:var(--brand); border:0; padding:10px 15px; border-radius:24px; font-weight:700; }
+    main { max-width:1120px; margin:32px auto; padding:0 22px; }
+    .hero { background:linear-gradient(120deg,#24245e,#6565df); color:white; padding:34px; border-radius:18px; margin-bottom:28px; }
+    .hero h1 { margin:0 0 9px; font-size:clamp(26px,4vw,38px); }
+    .hero p { margin:0; color:#e1e2ff; line-height:1.5; }
+    .layout { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:24px; align-items:start; }
+    h2 { font-size:21px; margin:0 0 16px; }
+    .products { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    .product,.panel { background:#fff; border:1px solid var(--line); border-radius:15px; }
+    .product { padding:19px; display:flex; flex-direction:column; min-height:225px; }
+    .emoji { height:65px; width:65px; display:grid; place-items:center; background:#f2f3ff; border-radius:15px; font-size:35px; margin-bottom:13px; }
+    .product h3 { margin:0 0 7px; font-size:17px; }
+    .product p { margin:0 0 17px; color:var(--muted); font-size:13px; line-height:1.45; flex:1; }
+    .product-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .price { font-weight:800; font-size:17px; }
+    button { cursor:pointer; font-weight:700; border:0; border-radius:9px; padding:10px 13px; background:var(--brand); color:white; }
+    button:hover { filter:brightness(.94); }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .panel { padding:19px; position:sticky; top:83px; }
+    .empty { color:var(--muted); font-size:14px; padding:14px 0; }
+    .cart-row { border-bottom:1px solid var(--line); padding:12px 0; display:flex; justify-content:space-between; gap:10px; font-size:13px; }
+    .cart-row small { display:block; color:var(--muted); margin-top:4px; }
+    .qty { display:flex; align-items:center; gap:7px; }
+    .qty button { padding:4px 8px; background:#eef0f7; color:var(--ink); }
+    .total { display:flex; justify-content:space-between; font-weight:800; padding:17px 0; }
+    label { display:block; font-size:12px; font-weight:700; margin:12px 0 6px; }
+    input { width:100%; border:1px solid #d9deea; border-radius:8px; padding:11px; font:inherit; }
+    .checkout { width:100%; margin-top:13px; }
+    .message { margin-top:13px; font-size:13px; line-height:1.45; }
+    .success { color:#147a46; } .error { color:#b42318; }
+    footer { text-align:center; color:var(--muted); font-size:12px; padding:30px 15px; }
+    @media(max-width:800px) { .layout { grid-template-columns:1fr; } .panel { position:static; } }
+    @media(max-width:520px) { .products { grid-template-columns:1fr; } .hero { padding:25px; } }
+  </style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">Nova<span>Cart</span></div>
+    <div class="cart-pill">Cart: <span id="cartCount">0</span> items</div>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <h1>Find something you'll love.</h1>
+    <p>Browse our featured products, add your favourites to the cart and place a demo order.</p>
+  </section>
+  <div class="layout">
+    <section>
+      <h2>Featured products</h2>
+      <div id="products" class="products"><p>Loading products...</p></div>
+    </section>
+    <aside class="panel">
+      <h2>Your cart</h2>
+      <div id="cart"><div class="empty">Your cart is empty.</div></div>
+      <div class="total"><span>Total</span><span id="total">₹0.00</span></div>
+      <form id="checkoutForm">
+        <label for="customerName">Full name</label>
+        <input id="customerName" autocomplete="name" placeholder="Enter your name" required>
+        <label for="email">Email address</label>
+        <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <button class="checkout" id="checkoutButton" type="submit" disabled>Place order</button>
+      </form>
+      <div id="message" class="message" role="status"></div>
+    </aside>
+  </div>
+</main>
+<footer>NovaCart demo · Built with Java 17, Spring Boot and Maven</footer>
+<script>
+  const cart = new Map();
+  let products = [];
+
+  const money = value => new Intl.NumberFormat('en-IN', {
+    style: 'currency', currency: 'INR'
+  }).format(value);
+
+  async function loadProducts() {
+    const response = await fetch('/api/products');
+    if (!response.ok) throw new Error('Could not load products.');
+    products = await response.json();
+    document.getElementById('products').innerHTML = products.map(p => `
+      <article class="product">
+        <div class="emoji">${p.emoji}</div>
+        <h3>${escapeHtml(p.name)}</h3>
+        <p>${escapeHtml(p.description)}</p>
+        <div class="product-foot">
+          <span class="price">${money(p.price)}</span>
+          <button type="button" onclick="addToCart(${p.id})">Add to cart</button>
+        </div>
+      </article>`).join('');
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, c => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    }[c]));
+  }
+
+  function addToCart(id) {
+    cart.set(id, (cart.get(id) || 0) + 1);
+    document.getElementById('message').textContent = '';
+    renderCart();
+  }
+
+  function changeQty(id, delta) {
+    const next = (cart.get(id) || 0) + delta;
+    if (next <= 0) cart.delete(id); else cart.set(id, Math.min(next, 99));
+    renderCart();
+  }
+
+  function renderCart() {
+    const entries = [...cart.entries()];
+    const count = entries.reduce((sum, [, qty]) => sum + qty, 0);
+    const total = entries.reduce((sum, [id, qty]) => {
+      const p = products.find(item => item.id === id);
+      return sum + p.price * qty;
+    }, 0);
+    document.getElementById('cartCount').textContent = count;
+    document.getElementById('total').textContent = money(total);
+    document.getElementById('checkoutButton').disabled = count === 0;
+    document.getElementById('cart').innerHTML = entries.length ? entries.map(([id, qty]) => {
+      const p = products.find(item => item.id === id);
+      return `<div class="cart-row">
+        <div><strong>${escapeHtml(p.name)}</strong><small>${money(p.price)} each</small></div>
+        <div class="qty">
+          <button type="button" aria-label="Decrease quantity" onclick="changeQty(${id},-1)">−</button>
+          <span>${qty}</span>
+          <button type="button" aria-label="Increase quantity" onclick="changeQty(${id},1)">+</button>
+        </div>
+      </div>`;
+    }).join('') : '<div class="empty">Your cart is empty.</div>';
+  }
+
+  document.getElementById('checkoutForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const message = document.getElementById('message');
+    const button = document.getElementById('checkoutButton');
+    if (!cart.size) return;
+
+    button.disabled = true;
+    button.textContent = 'Placing order...';
+    message.className = 'message';
+    message.textContent = '';
+
+    const payload = {
+      customerName: document.getElementById('customerName').value.trim(),
+      email: document.getElementById('email').value.trim(),
+      items: [...cart.entries()].map(([productId, quantity]) => ({ productId, quantity }))
+    };
+
+    try {
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Order could not be placed.');
+
+      message.className = 'message success';
+      message.textContent = `Order #${result.orderId} placed successfully. Total: ${money(result.total)}.`;
+      cart.clear();
+      renderCart();
+      document.getElementById('checkoutForm').reset();
+    } catch (error) {
+      message.className = 'message error';
+      message.textContent = error.message;
+    } finally {
+      button.textContent = 'Place order';
+      button.disabled = cart.size === 0;
+    }
+  });
+
+  loadProducts().catch(error => {
+    document.getElementById('products').textContent = error.message;
+  });
+</script>
+</body>
+</html>
